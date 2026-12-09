@@ -1,0 +1,27 @@
+name: Notificar atualizações ao IndexNow
+on:
+  push:
+    branches: [qa-lighthouse-20261208]
+    paths:
+      - '.github/workflows/indexnow-educational.yml'
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify key and submit only changed educational URLs
+        env:
+          SUBMISSIONS: '[{"host":"emprestimo-agora.vercel.app","key":"d13c375e1e97b449880180b9b1b605cf3d882736","keyLocation":"https://emprestimo-agora.vercel.app/d13c375e1e97b449880180b9b1b605cf3d882736.txt","urlList":["https://emprestimo-agora.vercel.app/calculadora-orcamento.html","https://emprestimo-agora.vercel.app/guias-de-credito.html","https://emprestimo-agora.vercel.app/custo-efetivo-total.html","https://emprestimo-agora.vercel.app/dinheiro-urgente.html"]},{"host":"valora-credito-one.vercel.app","key":"191c88a0509d372303a865fbbb617529349ea6c6","keyLocation":"https://valora-credito-one.vercel.app/191c88a0509d372303a865fbbb617529349ea6c6.txt","urlList":["https://valora-credito-one.vercel.app/blog/como-comparar-taxas-de-credito","https://valora-credito-one.vercel.app/emprestimo-pessoal-online","https://valora-credito-one.vercel.app/privacidade"]}]'
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          for payload in json.loads(os.environ['SUBMISSIONS']):
+              with urllib.request.urlopen(payload['keyLocation'],timeout=15) as r:
+                  assert r.read().decode().strip()==payload['key'], 'Key mismatch'
+              req=urllib.request.Request('https://api.indexnow.org/indexnow',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json; charset=utf-8'},method='POST')
+              with urllib.request.urlopen(req,timeout=30) as r:
+                  print('INDEXNOW',payload['host'],r.status,len(payload['urlList']))
+                  assert r.status in (200,202)
+          PY
