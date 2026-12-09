@@ -1,0 +1,54 @@
+name: Validar calculadora em navegador
+on:
+  push:
+    branches: [qa-lighthouse-20261208]
+    paths:
+      - '.github/workflows/calculator-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/ea-browser" --no-save playwright@1.55.0
+          node "$RUNNER_TEMP/ea-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Validate actual published calculator without submitting external data
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/ea-browser/node_modules/playwright/index.mjs"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {pathToFileURL} from 'node:url';
+          const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
+          const browser=await chromium.launch({headless:true});
+          const host="https://emprestimo-agora.vercel.app";
+          try {
+            for(const width of [390,768,1440]){
+              const ctx=await browser.newContext({viewport:{width,height:900}});
+              await ctx.route("**/*",r=>r.request().url().startsWith(host+"/")&&!r.request().url().includes("/api/")?r.continue():r.abort());
+              const page=await ctx.newPage();
+              const errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              await page.goto(host+"/calculadora-orcamento.html");
+              const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+              assert.ok(overflow<=1,"Horizontal overflow "+overflow);
+              const fields={income:"2000",essentials:"1500","current-debt":"100",reserve:"100",installment:"150"};
+              for(const [key,value] of Object.entries(fields))await page.locator("#"+key).fill(value);
+              await page.locator("#budget-calculator button[type=submit]").click();
+              const result=await page.locator("#budget-result").innerText();
+              assert.match(result,/300,00/);assert.match(result,/150,00/);assert.match(result,/12,5%/);
+              await page.locator("#installment").fill("400");
+              await page.locator("#budget-calculator button[type=submit]").click();
+              assert.match(await page.locator("#budget-result").innerText(),/ficaria negativo/);
+              await page.locator("#budget-calculator button[type=reset]").click();
+              assert.match(await page.locator("#budget-result").innerText(),/Preencha os valores/);
+              assert.deepEqual(errors,[]);
+              console.log("PASS CALCULATOR",width);
+              await ctx.close();
+            }
+          } finally { await browser.close(); }
+          JS
