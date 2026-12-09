@@ -90,3 +90,7 @@
 .velotax .card-category{color:#006541}
 .supersim .card-number,.supersim .partner-btn{background:#946000}
 .supersim .card-category{color:#805100}
+
+/* Contrast for the remaining visible orange text and the partner disclosure. */
+.supersim-art span,.supersim h3{color:#855500}
+.partner-disclaimer{color:#4b5b72}
