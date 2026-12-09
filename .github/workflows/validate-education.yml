@@ -1,0 +1,38 @@
+name: Validar calculadora e links
+on:
+  push:
+    branches: [main, 'seo-producao-*']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/orcamento.test.mjs
+      - name: Validate sitemap and original links
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from urllib.parse import urlparse
+          ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
+          root=ET.parse('sitemap.xml')
+          urls=[n.text for n in root.findall('s:url/s:loc',ns)]
+          assert len(urls)==len(set(urls))
+          assert len(urls)>=14
+          for url in urls:
+              path=urlparse(url).path.lstrip('/') or 'index.html'
+              assert Path(path).is_file(),path
+          assert '/calculadora-orcamento.html' in Path('index.html').read_text()
+          assert '5fb39b16-4201-4cf0-8d7d-d2a9d6d35a81' in Path('index.html').read_text()
+          print('PASS sitemap, existing referral and calculator links')
+          PY
