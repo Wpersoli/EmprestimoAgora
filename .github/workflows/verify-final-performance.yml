@@ -1,0 +1,57 @@
+name: Revalidar desempenho Valora e imagem WordPress
+on:
+  push:
+    branches: [qa-lighthouse-20261208]
+    paths:
+      - '.github/workflows/verify-final-performance.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate WordPress rendered image attributes and sitemap
+        run: |
+          python - <<'PY'
+          import urllib.request
+          from html.parser import HTMLParser
+          class HeroParser(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='img' and 'emprestimo-agora-hero-pessoa' in a.get('src',''):
+                      print('WP_HERO', {k:a.get(k) for k in ['src','srcset','sizes','width','height','class','fetchpriority']})
+          base='https://emprestimoagora.wordpress.com'
+          with urllib.request.urlopen(base+'/',timeout=30) as r:
+              print('WP_HOME',r.status)
+              HeroParser().feed(r.read().decode())
+          with urllib.request.urlopen(base+'/sitemap.xml',timeout=30) as r:
+              print('WP_SITEMAP',r.status)
+          PY
+      - name: Retry Valora Lighthouse with isolated Chrome profiles
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lighthouse" --no-save lighthouse@13.0.0
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          mkdir -p reports
+          fail=0
+          for device in mobile desktop; do
+            args=()
+            if [ "$device" = desktop ]; then args+=(--preset=desktop); fi
+            profile="$(mktemp -d)"
+            if timeout 100s node "$RUNNER_TEMP/lighthouse/node_modules/lighthouse/cli/index.js" 'https://valora-credito-one.vercel.app/' --quiet --chrome-flags="--headless --disable-dev-shm-usage --no-sandbox --user-data-dir=$profile" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path="reports/valora-$device.json" "${args[@]}"; then
+              node -e 'const r=require("./"+process.argv[1]),n=r.categories; console.log("LH_RESULT",process.argv[1],JSON.stringify({performance:Math.round(n.performance.score*100),accessibility:Math.round(n.accessibility.score*100),bestPractices:Math.round(n["best-practices"].score*100),seo:Math.round(n.seo.score*100),lcpMs:r.audits["largest-contentful-paint"].numericValue,failed:r.runtimeError?.code||null}));if(r.runtimeError)process.exitCode=1;' "reports/valora-$device.json" || fail=1
+            else
+              echo "LH_FAILURE $device"
+              fail=1
+            fi
+          done
+          exit "$fail"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-lighthouse-valora
+          path: reports/
+          retention-days: 7
