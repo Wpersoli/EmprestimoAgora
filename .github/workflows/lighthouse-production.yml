@@ -10,7 +10,7 @@ permissions:
 jobs:
   lighthouse:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +24,7 @@ jobs:
           export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           mkdir -p reports
           fail=0
-          for entry in 'ea|https://emprestimo-agora.vercel.app/' 'valora|https://valora-credito-one.vercel.app/' 'wp|https://emprestimoagora.wordpress.com/'; do
+          for entry in 'ea|https://emprestimo-agora.vercel.app/' 'calculator|https://emprestimo-agora.vercel.app/calculadora-orcamento.html' 'valora|https://valora-credito-one.vercel.app/' 'wp|https://emprestimoagora.wordpress.com/'; do
             name="${entry%%|*}"
             url="${entry#*|}"
             for device in mobile desktop; do
