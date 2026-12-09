@@ -40,3 +40,31 @@ chat.querySelectorAll('.ea-chat-suggestions button').forEach(b=>b.addEventListen
 const topButton=document.createElement('button');topButton.type='button';topButton.className='ea-back-top';topButton.setAttribute('aria-label','Voltar ao topo');topButton.title='Voltar ao topo';topButton.textContent='↑';document.body.appendChild(topButton);
 const updateTop=()=>topButton.classList.toggle('visible',window.scrollY>420);window.addEventListener('scroll',updateTop,{passive:true});updateTop();topButton.addEventListener('click',()=>window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 })();
+(function(){
+"use strict";
+if(navigator.webdriver || navigator.doNotTrack==="1" || navigator.globalPrivacyControl===true || /bot|crawl|spider|headless|lighthouse|playwright/i.test(navigator.userAgent))return;
+const site=location.hostname==="emprestimo-agora.vercel.app"?"ea":location.hostname==="valora-credito-one.vercel.app"?"valora":"";
+if(!site)return;
+const allowed=site==="ea"?["/","/emprestimo-pessoal-online.html","/dinheiro-urgente.html","/como-funciona-facio.html","/custo-efetivo-total.html","/emprestimo-para-negativado.html","/golpe-do-emprestimo.html","/guias-de-credito.html","/emprestimo-online-seguro.html","/antecipacao-fgts.html","/calculadora-orcamento.html","/sobre.html"]:["/","/emprestimo-pessoal-online","/valora-credito-como-funciona","/quem-somos","/metodologia-editorial","/blog","/blog/credito-pessoal-online-seguro","/blog/como-simular-emprestimo-rapido","/blog/como-comparar-taxas-de-credito","/blog/erros-ao-pedir-emprestimo","/blog/microemprestimo-online-seguro"];
+const page=location.pathname;
+if(!allowed.includes(page))return;
+function channel(){
+ if(!document.referrer)return "direct";
+ try{
+ const h=new URL(document.referrer).hostname.toLowerCase();
+ if(h===location.hostname||["emprestimo-agora.vercel.app","valora-credito-one.vercel.app","emprestimoagora.wordpress.com"].includes(h))return "internal";
+ if(/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|search\.brave\.com|yandex\.[a-z.]+)$/.test(h))return "search";
+ if(/(^|\.)(facebook\.com|instagram\.com|tiktok\.com|linkedin\.com|youtube\.com|whatsapp\.com|x\.com|twitter\.com|t\.co)$/.test(h))return "social";
+ }catch{}
+ return "other";
+}
+const source=channel(),url="https://valora-credito-one.vercel.app/api/metric";
+function send(event,partner=""){
+ fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({event,page,channel:source,partner}),keepalive:true,credentials:"omit",referrerPolicy:"no-referrer"}).catch(()=>{});
+}
+if(document.visibilityState==="visible")send("page_view");else{
+ const visible=()=>{if(document.visibilityState==="visible"){document.removeEventListener("visibilitychange",visible);send("page_view");}};
+ document.addEventListener("visibilitychange",visible);
+}
+if(site==="ea")document.addEventListener("click",ev=>{if(!ev.isTrusted)return;const a=ev.target.closest?.("[data-referral]");if(a)send("partner_click",a.dataset.referral);});
+})();
