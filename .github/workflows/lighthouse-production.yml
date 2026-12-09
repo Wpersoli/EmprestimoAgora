@@ -1,0 +1,47 @@
+name: Auditoria independente Lighthouse
+on:
+  push:
+    branches: [qa-lighthouse-20261208]
+    paths:
+      - '.github/workflows/lighthouse-production.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit public homepages without clicking or submitting forms
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lighthouse" --no-save lighthouse@13.0.0
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          mkdir -p reports
+          fail=0
+          for entry in 'ea|https://emprestimo-agora.vercel.app/' 'valora|https://valora-credito-one.vercel.app/' 'wp|https://emprestimoagora.wordpress.com/'; do
+            name="${entry%%|*}"
+            url="${entry#*|}"
+            for device in mobile desktop; do
+              args=()
+              if [ "$device" = desktop ]; then args+=(--preset=desktop); fi
+              if timeout 100s node "$RUNNER_TEMP/lighthouse/node_modules/lighthouse/cli/index.js" "$url" --quiet --chrome-flags="--headless --disable-dev-shm-usage --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path="reports/$name-$device.json" "${args[@]}"; then
+                node -e 'const r=require("./"+process.argv[1]); const n=r.categories; console.log("LH_RESULT",process.argv[1],JSON.stringify({performance:Math.round(n.performance.score*100),accessibility:Math.round(n.accessibility.score*100),bestPractices:Math.round(n["best-practices"].score*100),seo:Math.round(n.seo.score*100),lcpMs:r.audits["largest-contentful-paint"].numericValue,cls:r.audits["cumulative-layout-shift"].numericValue,failed:r.runtimeError?.code||null})); if(r.runtimeError)process.exitCode=1;' "reports/$name-$device.json" || fail=1
+              else
+                echo "LH_FAILURE $name-$device"
+                fail=1
+              fi
+            done
+          done
+          exit "$fail"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-public-homepages
+          path: reports/
+          retention-days: 7
