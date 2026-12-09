@@ -6,9 +6,11 @@
   const money = value => new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL"}).format(value);
   function calculate(income, essentials, currentDebt, reserve, installment) {
     if (![income, essentials, currentDebt, reserve, installment].every(v => Number.isFinite(v) && v >= 0) || income <= 0) return null;
-    const before = income - essentials - currentDebt - reserve;
-    const after = before - installment;
-    return {before, after, percent: 100 * (currentDebt + installment) / income};
+    const [i,e,d,r,n] = [income, essentials, currentDebt, reserve, installment].map(v => Math.round(v * 100));
+    if (i <= 0 || ![i,e,d,r,n].every(Number.isSafeInteger)) return null;
+    const before = i - e - d - r;
+    const after = before - n;
+    return {before: before/100, after: after/100, percent: 100 * (d+n)/i};
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
