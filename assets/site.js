@@ -68,3 +68,69 @@ if(document.visibilityState==="visible")send("page_view");else{
 }
 if(site==="ea")document.addEventListener("click",ev=>{if(!ev.isTrusted)return;const a=ev.target.closest?.("[data-referral]");if(a)send("partner_click",a.dataset.referral);});
 })();
+
+
+// GA4: only after affirmative consent. No full outbound URL or personal fields.
+(function(){
+"use strict";
+const id="G-SYVQTXZ90J",key="ea_analytics_consent_v1",disabledKey="ga-disable-"+id;
+const eligible=location.hostname==="emprestimo-agora.vercel.app"&&!navigator.webdriver&&!/bot|crawl|spider|headless|lighthouse|playwright/i.test(navigator.userAgent);
+if(!eligible)return;
+const privacySignal=navigator.doNotTrack==="1"||navigator.globalPrivacyControl===true;
+let consent="unset",loaded=false;
+try{consent=localStorage.getItem(key)||"unset";}catch{}
+if(privacySignal)consent="denied";
+window[disabledKey]=true;
+const footer=document.querySelector("footer");
+if(!footer)return;
+const panel=document.createElement("section");
+panel.className="ea-analytics-preferences";
+panel.id="ea-analytics-preferences";
+panel.setAttribute("aria-labelledby","ea-analytics-title");
+panel.innerHTML='<div class="wrap"><h2 id="ea-analytics-title">Preferências de privacidade</h2><p>Você pode permitir a medição de audiência pelo Google Analytics. A escolha não altera seu acesso aos conteúdos nem às opções de crédito.</p><div class="ea-consent-actions"><button type="button" data-choice="accepted">Permitir medição</button><button type="button" data-choice="denied">Não permitir</button><a href="/politica-de-privacidade.html">Política de privacidade</a></div><p role="status" class="ea-consent-state"></p></div>';
+footer.prepend(panel);
+const status=panel.querySelector(".ea-consent-state");
+function updateStatus(){status.textContent=privacySignal?"Sua preferência de privacidade do navegador é respeitada. Medição Google desativada.":consent==="accepted"?"Medição Google permitida. Você pode alterar a escolha a qualquer momento.":consent==="denied"?"Medição Google desativada.":"Medição Google desativada até sua escolha.";panel.querySelector('[data-choice="accepted"]').disabled=privacySignal;}
+const page=location.origin+location.pathname;
+let referrer="";
+try{if(document.referrer)referrer=new URL(document.referrer).origin+"/";}catch{}
+function load(){
+ if(loaded||privacySignal||consent!=="accepted")return;
+ loaded=true;
+ window[disabledKey]=false;
+ window.dataLayer=window.dataLayer||[];
+ window.gtag=function(){window.dataLayer.push(arguments);};
+ window.gtag("consent","default",{analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
+ window.gtag("consent","update",{analytics_storage:"granted",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
+ window.gtag("js",new Date());
+ window.gtag("config",id,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,page_location:page,page_referrer:referrer});
+ window.gtag("event","page_view",{send_to:id,page_location:page,page_referrer:referrer});
+ const script=document.createElement("script");script.async=true;script.src="https://www.googletagmanager.com/gtag/js?id="+id;document.head.appendChild(script);
+}
+function choose(value){
+ if(privacySignal&&value==="accepted")return;
+ consent=value;try{localStorage.setItem(key,value);}catch{}
+ if(value==="accepted"){
+  window[disabledKey]=false;
+  if(loaded)window.gtag?.("consent","update",{analytics_storage:"granted",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
+  else load();
+ }else{
+  window[disabledKey]=true;
+  if(loaded)window.gtag?.("consent","update",{analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
+  for(const cookie of document.cookie.split(";")){
+   const name=cookie.split("=")[0].trim();
+   if(/^_ga(?:_|$)/.test(name)){document.cookie=name+"=; Max-Age=0; path=/; SameSite=Lax; Secure";document.cookie=name+"=; Max-Age=0; path=/; domain="+location.hostname+"; SameSite=Lax; Secure";}
+  }
+ }
+ updateStatus();
+}
+panel.querySelectorAll("button[data-choice]").forEach(button=>button.addEventListener("click",()=>choose(button.dataset.choice)));
+window.addEventListener("referral:click",event=>{
+ if(!loaded||consent!=="accepted"||privacySignal)return;
+ const d=event.detail||{},partners=["facio","jeitto","recargapay","velotax","supersim"];
+ if(!partners.includes(d.partner))return;
+ const placement=["article-content","partner-card","chat-assistant"].includes(d.placement)?d.placement:"other";
+ window.gtag("event","referral_click",{send_to:id,partner:d.partner,placement,page_location:page});
+});
+updateStatus();load();
+})();
